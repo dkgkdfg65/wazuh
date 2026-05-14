@@ -505,9 +505,12 @@ def configure_sockets_environment_implementation(
     mitm_list = list()
 
     # Start selected daemons and monitored sockets MITM
-    for daemon, mitm, daemon_first in monitored_sockets_params:
-        not daemon_first and mitm is not None and mitm.start()
+    for daemon, mitm, _ in monitored_sockets_params:
+        if mitm is not None:
+            mitm.start()
+
         services.control_service("start", daemon=daemon, debug_mode=True)
+
         services.wait_expected_daemon_status(
             running_condition=True,
             target_daemon=daemon,
@@ -515,7 +518,6 @@ def configure_sockets_environment_implementation(
             if mitm is not None and mitm.family == "AF_UNIX"
             else [],
         )
-        daemon_first and mitm is not None and mitm.start()
         if mitm is not None:
             monitored_sockets.append(
                 queue_monitor.QueueMonitor(monitored_object=mitm.queue)
@@ -528,8 +530,15 @@ def configure_sockets_environment_implementation(
 
     # Stop daemons and monitored sockets MITM
     for daemon, mitm, _ in monitored_sockets_params:
-        mitm is not None and mitm.shutdown()
+
+        if mitm is not None:
+            try:
+                mitm.shutdown()
+            except Exception:
+                pass
+
         services.control_service("stop", daemon=daemon)
+
         services.wait_expected_daemon_status(
             running_condition=False,
             target_daemon=daemon,
