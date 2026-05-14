@@ -118,6 +118,14 @@ void AgentSyncProtocol::persistDifferenceInMemory(const std::string& id,
 
 bool AgentSyncProtocol::synchronizeModule(Mode mode, Option option)
 {
+    // Refuse new sync cycles once stop() was requested. Pairs with the drain
+    // loop in stop() to guarantee no thread is inside this function when the
+    // destructor runs.
+    if (shouldStop())
+    {
+        return false;
+    }
+
     // Validate synchronization mode
     if (mode != Mode::FULL && mode != Mode::DELTA)
     {
@@ -1361,13 +1369,31 @@ void AgentSyncProtocol::stop()
     m_stopRequested.store(true, std::memory_order_release);
 
     // Wake up any threads waiting on the condition variable to check the stop flag
-    // This prevents crashes when the object is destroyed while waiting
     {
         std::lock_guard<std::mutex> lock(m_syncState.mtx);
         m_syncState.cv.notify_all();
     }
 
     m_logger(LOG_DEBUG, "Stop requested for sync protocol.");
+
+    // Drain any in-flight synchronizeModule() before returning so the
+    // destructor can tear down internal mutexes without racing a live worker.
+    constexpr auto kDrainTimeout = std::chrono::seconds(10);
+    const auto deadline = std::chrono::steady_clock::now() + kDrainTimeout;
+
+    while (m_syncInProgress.load(std::memory_order_acquire))
+    {
+        if (std::chrono::steady_clock::now() > deadline)
+        {
+            m_logger(LOG_WARNING,
+                     "AgentSyncProtocol::stop() timed out waiting for in-flight "
+                     "synchronizeModule() to drain; continuing teardown. "
+                     "This may indicate a stuck sync thread.");
+            break;
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
 }
 
 void AgentSyncProtocol::reset()
