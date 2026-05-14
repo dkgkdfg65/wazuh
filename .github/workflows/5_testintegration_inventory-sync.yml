@@ -19,7 +19,7 @@ jobs:
   inventory-sync-integration-tests:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: inventory-sync-integration-tests
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     env:
       INSTALLATION_DIR: /var/wazuh-manager
 
@@ -79,7 +79,7 @@ jobs:
           echo "" >> ./etc/preloaded-vars.conf
           echo "USER_DIR=$INSTALLATION_DIR" >> ./etc/preloaded-vars.conf
           echo "" >> ./etc/preloaded-vars.conf
-          echo 'USER_ENABLE_AUTHD="n"' >> ./etc/preloaded-vars.conf
+          echo 'USER_ENABLE_AUTHD="y"' >> ./etc/preloaded-vars.conf
           echo "" >> ./etc/preloaded-vars.conf
           echo 'USER_AUTO_START="n"' >> ./etc/preloaded-vars.conf
           echo "" >> ./etc/preloaded-vars.conf
